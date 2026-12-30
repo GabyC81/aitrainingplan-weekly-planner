@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly Run Planner</title>
+<style>
+  body{font-family:system-ui,Arial,sans-serif;max-width:640px;margin:24px auto;padding:0 16px;color:#1b2430}
+  h1{font-size:1.5rem;margin-bottom:4px} p.sub{color:#5a6775;margin-top:0}
+  label{display:block;margin:14px 0 6px;font-weight:600}
+  input{font-size:1rem;padding:8px;width:120px}
+  button{font-size:1rem;padding:9px 14px;margin:8px 8px 0 0;border:0;border-radius:6px;background:#0b6e4f;color:#fff;cursor:pointer}
+  button.alt{background:#3a4a5c}
+  table{border-collapse:collapse;width:100%;margin-top:18px}
+  th,td{border:1px solid #d5dbe1;padding:8px;text-align:left}
+  th{background:#f1f4f7} tr.rest td{font-weight:700;background:#fafbfc}
+  .msg{color:#a33;margin-top:12px} .note{color:#0b6e4f;margin-top:12px}
+  input[type=checkbox]{width:auto}
+</style>
+</head>
+<body>
+<h1>Weekly Run Planner</h1>
+<p class="sub">Type your weekly mileage, get a 7-day plan. Tick the runs you did, and next week adapts.</p>
+
+<label for="miles">Weekly mileage</label>
+<input id="miles" type="number" min="1" max="150" step="0.5" placeholder="e.g. 25">
+<div>
+  <button id="build">Build my week</button>
+  <button id="next" class="alt">Plan next week</button>
+</div>
+<div id="out"></div>
+
+<script>
+// Split of the weekly total. Mon and Fri are rest days.
+// Sat long run ~30%, Wed ~20%, Tue/Thu/Sun share the remaining 50%.
+const DAYS  = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const SPLIT = [0, 0.17, 0.20, 0.17, 0, 0.30, 0.16];
+let currentWeek = null;
+
+function half(x){ return Math.round(x*2)/2; }
+
+function plan(total){
+  const m = SPLIT.map(s => half(total*s));
+  // Put any rounding leftover on Sunday so the days add up exactly.
+  const diff = half(total - m.reduce((a,b)=>a+b,0));
+  m[6] = half(m[6] + diff);
+  return m;
+}
+
+function render(total, note){
+  currentWeek = {total, miles: plan(total)};
+  let h = '<table><tr><th>Day</th><th>Miles</th><th>Done?</th></tr>';
+  currentWeek.miles.forEach((mi,i)=>{
+    const rest = mi === 0;
+    h += `<tr class="${rest?'rest':''}"><td>${DAYS[i]}</td><td>${rest?'Rest':mi}</td>`+
+         `<td>${rest?'':`<input type="checkbox" data-i="${i}">`}</td></tr>`;
+  });
+  h += `<tr><td><b>Total</b></td><td><b>${total}</b></td><td></td></tr></table>`;
+  if(note) h += `<p class="note">${note}</p>`;
+  document.getElementById('out').innerHTML = h;
+}
+
+function valid(v){ return !isNaN(v) && v > 0 && v <= 150; }
+
+document.getElementById('build').onclick = () => {
+  const v = parseFloat(document.getElementById('miles').value);
+  if(!valid(v)){ document.getElementById('out').innerHTML =
+    '<p class="msg">Enter a weekly mileage between 1 and 150.</p>'; return; }
+  render(half(v));
+};
+
+// Adaptation rule: if every run was done, add 10% (never more).
+// If the long run (Sat) was missed, repeat the same week.
+// Otherwise (other runs missed), drop back 10%.
+document.getElementById('next').onclick = () => {
+  if(!currentWeek){ document.getElementById('out').innerHTML =
+    '<p class="msg">Build a week first, then tick the runs you did.</p>'; return; }
+  const boxes = [...document.querySelectorAll('input[type=checkbox]')];
+  const done = boxes.filter(b=>b.checked).map(b=>+b.dataset.i);
+  const all = done.length === boxes.length;
+  const longDone = done.includes(5);
+  let next, why;
+  if(all){ next = half(currentWeek.total*1.10); why = 'All runs done: next week goes up 10%, the safe maximum.'; }
+  else if(!longDone){ next = currentWeek.total; why = 'Long run missed: repeating this week before building up.'; }
+  else { next = half(currentWeek.total*0.90); why = 'Some runs missed: next week eases back 10%.'; }
+  document.getElementById('miles').value = next;
+  render(next, why);
+};
+</script>
+</body>
+</html>
